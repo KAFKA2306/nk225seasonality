@@ -11,6 +11,8 @@ def test_pages_report_uses_point_in_time_valuation_and_evidence_state():
     assert "VALUATION EVIDENCE UNAVAILABLE" in source
     assert "No stale yield is substituted" in source
     assert "Point-in-time fair PER" in source
+    assert "Latest 10-year JGB yield" in source
+    assert "10-year JGB yield</th>" in source
     assert 'data-report-status="{report_status}"' in source
     assert "REPORT_STATUS=" in source
     assert "Current Price" not in source
