@@ -44,6 +44,12 @@ def _format_multiple(value, suffix: str) -> str:
     return f"{float(value):.1f}{suffix}"
 
 
+def _format_yield(value) -> str:
+    if pd.isna(value):
+        return "Unavailable"
+    return f"{float(value):.3f}%"
+
+
 def _status_color(status: str) -> str:
     if "Under" in status:
         return "#22c55e"
@@ -102,19 +108,21 @@ async def generate_report():
         status = str(row["valuation_status"])
         color = _status_color(status)
         observed_at = _format_observed_at(row["jgb_observed_at"])
+        jgb_yield = _format_yield(row["jgb_yield"])
         fair_per = _format_multiple(row["fair_per"], "x")
         divergence = _format_multiple(row["divergence"], "%")
         if divergence != "Unavailable" and float(row["divergence"]) >= 0:
             divergence = f"+{divergence}"
         valuation_rows.append(
             f"<tr><td>{date.strftime('%Y-%m')}</td><td>{row['price']:,.0f}</td>"
-            f"<td>{row['estimated_per']:.1f}x</td><td>{observed_at}</td><td>{fair_per}</td>"
+            f"<td>{row['estimated_per']:.1f}x</td><td>{jgb_yield}</td><td>{observed_at}</td><td>{fair_per}</td>"
             f"<td>{divergence}</td><td style='color:{color}'>{status}</td></tr>"
         )
 
     cur = valuation.iloc[-1]
     cur_date = pd.Timestamp(cur.name)
     cur_observed_at = _format_observed_at(cur["jgb_observed_at"])
+    cur_jgb_yield = _format_yield(cur["jgb_yield"])
     cur_per = float(cur["estimated_per"])
     cur_fair_per = _format_multiple(cur["fair_per"], "x")
     cur_div = _format_multiple(cur["divergence"], "%")
@@ -316,12 +324,13 @@ async def generate_report():
         <div class="g">
             <div class="m"><div class="v">{cur_price_text}</div><div class="l">Latest observed price</div></div>
             <div class="m"><div class="v">{cur_per:.1f}x</div><div class="l">Observed PER</div></div>
+            <div class="m"><div class="v">{cur_jgb_yield}</div><div class="l">Latest 10-year JGB yield · {cur_observed_at}</div></div>
             <div class="m"><div class="v">{cur_fair_per}</div><div class="l">Point-in-time fair PER</div></div>
             <div class="m"><div class="v">{cur_div}</div><div class="l">Point-in-time divergence</div></div>
         </div>
         <div class="table-container">
             <table>
-                <tr><th>Date</th><th>Price</th><th>PER</th><th>JGB observed</th><th>Fair PER</th><th>Divergence</th><th>Status</th></tr>
+                <tr><th>Date</th><th>Price</th><th>PER</th><th>10-year JGB yield</th><th>JGB observed</th><th>Fair PER</th><th>Divergence</th><th>Status</th></tr>
                 {valuation_rows_html}
             </table>
         </div>
