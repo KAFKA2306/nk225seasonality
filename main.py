@@ -54,11 +54,11 @@ def run():
         # Updated to remove static yield
         from src import SystemConfig
         from src.analysis.valuation import fetch_current_jgb_yield
-        
+
         config = SystemConfig()
-        current_yield = fetch_current_jgb_yield(config.valuation.jgb_ticker)
+        current_yield = fetch_current_jgb_yield(config.valuation.jgb_source)
         print(f"Fetched JGB Yield: {current_yield}%")
-        
+
         run_analysis_report(current_yield, args.current_per, args.risk_premium)
     elif args.command == "valuation-ts":
         run_time_series_report(args.years)

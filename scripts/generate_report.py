@@ -3,6 +3,7 @@ import asyncio
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, ".")
 
@@ -15,6 +16,20 @@ from src.analysis.valuation import (
     fetch_jgb_yield_history,
     fetch_nikkei_data,
 )
+
+JAPAN_TZ = ZoneInfo("Asia/Tokyo")
+
+
+def _jst_now() -> datetime:
+    return datetime.now(JAPAN_TZ)
+
+
+def _report_status(valuation_error: str | None, pipeline_results: dict) -> str:
+    valuation_evidence = pipeline_results.get("metadata", {}).get("valuation_evidence", {})
+    valuation_is_available = valuation_evidence.get("method") == "historical_point_in_time_jgb_asof"
+    return (
+        "success" if not valuation_error and pipeline_results.get("success") and valuation_is_available else "degraded"
+    )
 
 
 def _format_observed_at(value) -> str:
@@ -67,7 +82,7 @@ async def generate_report():
     valuation_error = None
     try:
         jgb_history = fetch_jgb_yield_history(
-            config.valuation.jgb_ticker,
+            config.valuation.jgb_source,
             per_frame.index.min(),
             per_frame.index.max(),
         )
@@ -106,7 +121,7 @@ async def generate_report():
     if cur_div != "Unavailable" and float(cur["divergence"]) >= 0:
         cur_div = f"+{cur_div}"
 
-    observation_age_days = (datetime.now().date() - cur_date.date()).days
+    observation_age_days = (_jst_now().date() - cur_date.date()).days
     if valuation_error:
         evidence_state = "VALUATION EVIDENCE UNAVAILABLE"
         evidence_detail = (
@@ -115,9 +130,7 @@ async def generate_report():
         )
     elif observation_age_days > 45:
         evidence_state = "HISTORICAL SNAPSHOT — VERIFY FIRST"
-        evidence_detail = (
-            f"Latest market observation is {observation_age_days} days old. Do not treat this as a current market signal."
-        )
+        evidence_detail = f"Latest market observation is {observation_age_days} days old. Do not treat this as a current market signal."
     else:
         evidence_state = "CURRENT SNAPSHOT"
         evidence_detail = "Latest market observation is recent enough for this generated report."
@@ -127,15 +140,25 @@ async def generate_report():
     config.output_dir.mkdir(exist_ok=True)
 
     pipeline = AnalysisPipeline(config)
-    end_date = datetime.now()
+    end_date = _jst_now()
     start_date = end_date - timedelta(days=10 * 365)
 
     results = await pipeline.run_full_analysis(start_date, end_date, save_results=True, skip_storage=True)
 
     seasonality_html = ""
+    heatmap_year_month = ""
+    boxplot_distribution = ""
+    seasonality_returns_chart = ""
+    seasonality_pvalues_chart = ""
+    timeseries_plot = ""
     if results["success"]:
         viz = results.get("visualization", {})
         sig_months = results["summary"]["key_findings"].get("significant_months", [])
+        heatmap_year_month = viz.get("heatmap_year_month", "")
+        boxplot_distribution = viz.get("boxplot_distribution", "")
+        seasonality_returns_chart = viz.get("seasonality_returns_chart", "")
+        seasonality_pvalues_chart = viz.get("seasonality_pvalues_chart", "")
+        timeseries_plot = viz.get("timeseries_plot", "")
 
         month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         if sig_months:
@@ -169,7 +192,7 @@ async def generate_report():
 
             <div class="chart-full">
                 <h3>Seasonal Stability Matrix (Year x Month)</h3>
-                <img src="{viz.get('heatmap_year_month', '')}" alt="Year-Month Heatmap" loading="lazy">
+                <img src="{heatmap_year_month}" alt="Year-Month Heatmap" loading="lazy">
                 <p class="l" style="margin-top: 1rem; text-align: left;">
                     <strong>Insight:</strong> Detailed breakdown of monthly returns by year. Helps identify whether a seasonal pattern is consistent over time or driven by outliers.
                 </p>
@@ -177,7 +200,7 @@ async def generate_report():
 
             <div class="chart-full">
                 <h3>Monthly Return Distributions</h3>
-                <img src="{viz.get('boxplot_distribution', '')}" alt="Monthly Boxplots" loading="lazy">
+                <img src="{boxplot_distribution}" alt="Monthly Boxplots" loading="lazy">
                 <p class="l" style="margin-top: 1rem; text-align: left;">
                     <strong>Statistical Robustness:</strong> Boxplots show the median, interquartile range (IQR), and outliers for each month. Narrow boxes indicate consistent behavior; wide boxes indicate high volatility.
                 </p>
@@ -186,17 +209,17 @@ async def generate_report():
             <div class="grid-2">
                 <div class="chart-box">
                     <h3>Mean Returns (Avg)</h3>
-                    <img src="{viz.get('seasonality_returns_chart', '')}" alt="Returns Bar Chart" loading="lazy">
+                    <img src="{seasonality_returns_chart}" alt="Returns Bar Chart" loading="lazy">
                 </div>
                 <div class="chart-box">
                     <h3>Statistical Significance (P-Values)</h3>
-                    <img src="{viz.get('seasonality_pvalues_chart', '')}" alt="Significance Chart" loading="lazy">
+                    <img src="{seasonality_pvalues_chart}" alt="Significance Chart" loading="lazy">
                 </div>
             </div>
 
             <div class="chart-full">
                 <h3>Cumulative Seasonality Trend</h3>
-                <img src="{viz.get('timeseries_plot', '')}" alt="Seasonality Time Series" loading="lazy">
+                <img src="{timeseries_plot}" alt="Seasonality Time Series" loading="lazy">
                 <p class="l" style="margin-top: 1rem; text-align: left;">
                     <strong>Test Specification:</strong> Seasonality evaluated via One-Sample T-test (Null: Mean=0). Significance threshold p &lt; 0.05 (Bonferroni corrected).
                 </p>
@@ -205,6 +228,20 @@ async def generate_report():
         """
     else:
         seasonality_html = "<p class='error'>Seasonality Analysis Failed.</p>"
+
+    report_status = _report_status(valuation_error, results)
+    health_banner = (
+        ""
+        if report_status == "success"
+        else (
+            "<div class='evidence' role='alert'><strong>REPORT DEGRADED</strong> "
+            "This generated report is retained for diagnosis; the deployment workflow will fail closed.</div>"
+        )
+    )
+    generated_at = _jst_now().strftime("%Y-%m-%d %H:%M %Z")
+    cur_date_text = cur_date.strftime("%Y-%m-%d")
+    cur_price_text = f"{cur['price']:,.0f}"
+    valuation_rows_html = "".join(valuation_rows)
 
     html_content = f"""<!DOCTYPE html>
 <html>
@@ -265,18 +302,19 @@ async def generate_report():
         }}
     </style>
 </head>
-<body>
+<body data-report-status="{report_status}">
     <h1>NK225 Market Intelligence</h1>
-    <p class="date">Report generated: {datetime.now().strftime('%Y-%m-%d %H:%M JST')}</p>
+    <p class="date">Report generated: {generated_at}</p>
+    {health_banner}
     <div class="evidence" role="status" aria-label="Valuation evidence status">
         <strong>{evidence_state}</strong>
-        <span>Market data through {cur_date.strftime('%Y-%m-%d')} · JGB observation {cur_observed_at}. {evidence_detail}</span>
+        <span>Market data through {cur_date_text} · JGB observation {cur_observed_at}. {evidence_detail}</span>
     </div>
 
     <div class="section">
         <h2>📊 Market Valuation</h2>
         <div class="g">
-            <div class="m"><div class="v">{cur['price']:,.0f}</div><div class="l">Latest observed price</div></div>
+            <div class="m"><div class="v">{cur_price_text}</div><div class="l">Latest observed price</div></div>
             <div class="m"><div class="v">{cur_per:.1f}x</div><div class="l">Observed PER</div></div>
             <div class="m"><div class="v">{cur_fair_per}</div><div class="l">Point-in-time fair PER</div></div>
             <div class="m"><div class="v">{cur_div}</div><div class="l">Point-in-time divergence</div></div>
@@ -284,7 +322,7 @@ async def generate_report():
         <div class="table-container">
             <table>
                 <tr><th>Date</th><th>Price</th><th>PER</th><th>JGB observed</th><th>Fair PER</th><th>Divergence</th><th>Status</th></tr>
-                {''.join(valuation_rows)}
+                {valuation_rows_html}
             </table>
         </div>
     </div>
@@ -294,11 +332,24 @@ async def generate_report():
 </body>
 </html>
 """
+    html_content = "\n".join(line.rstrip() for line in html_content.splitlines()) + "\n"
 
     output_path = Path("docs/index.html")
     output_path.write_text(html_content, encoding="utf-8")
     print(f"Report generated at: {output_path.absolute()}")
+    return report_status
+
+
+def main() -> int:
+    try:
+        status = asyncio.run(generate_report())
+    except Exception as exc:
+        print("REPORT_STATUS=failed", file=sys.stderr)
+        print(f"REPORT_ERROR={type(exc).__name__}: {exc}", file=sys.stderr)
+        raise
+    print(f"REPORT_STATUS={status}")
+    return 0 if status == "success" else 1
 
 
 if __name__ == "__main__":
-    asyncio.run(generate_report())
+    raise SystemExit(main())

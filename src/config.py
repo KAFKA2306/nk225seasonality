@@ -38,7 +38,7 @@ class RiskConfig:
 @dataclass
 class ValuationConfig:
     assumed_eps: float
-    jgb_ticker: str
+    jgb_source: str
     risk_premium: float
     years_for_analysis: int
     historical_eps: Dict[int, float] = None
@@ -148,7 +148,7 @@ class SystemConfig:
     def _setup_valuation_config(self) -> None:
         self.valuation = ValuationConfig(
             assumed_eps=float(os.getenv("VALUATION_EPS", "2400")),
-            jgb_ticker=os.getenv("VALUATION_JGB_TICKER", "^JP10Y"),
+            jgb_source=os.getenv("VALUATION_JGB_SOURCE", "mof_official_jgbcm_10y"),
             risk_premium=float(os.getenv("VALUATION_RISK_PREMIUM", "3.5")),
             years_for_analysis=int(os.getenv("VALUATION_YEARS", "10")),
         )
@@ -204,7 +204,7 @@ class SystemConfig:
             "risk": {"max_position_size": self.risk.max_position_size},
             "valuation": {
                 "assumed_eps": self.valuation.assumed_eps,
-                "jgb_ticker": self.valuation.jgb_ticker,
+                "jgb_source": self.valuation.jgb_source,
                 "risk_premium": self.valuation.risk_premium,
             },
             "database": {
