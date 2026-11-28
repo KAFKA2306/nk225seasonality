@@ -1,29 +1,19 @@
-import yfinance as yf
+from src.analysis.valuation import fetch_current_jgb_yield
+from src.config import SystemConfig
 
 
-def check_ticker(symbol):
-    print(f"Checking {symbol}...")
+def check_jgb_source(source):
+    print(f"Checking {source}...")
     try:
-        ticker = yf.Ticker(symbol)
-        # Fetch 1 year to be safe, sometimes recent data is missing for bonds
-        hist = ticker.history(period="1y")
-        if not hist.empty:
-            print(f"SUCCESS: {symbol}")
-            print(hist.tail())
+        yield_value = fetch_current_jgb_yield(source)
+        if yield_value is not None:
+            print(f"SUCCESS: {source}: {yield_value:.3f}%")
             return True
-        else:
-            print(f"FAILED: {symbol} (Empty)")
-            return False
-    except Exception as e:
-        print(f"FAILED: {symbol} (Error: {e})")
+    except Exception as exc:
+        print(f"FAILED: {source} (Error: {exc})")
         return False
 
 
-candidates = [
-    "^JP10Y",  # Yahoo Finance standard for indices usually starts with ^
-    "JP10Y=X",  # Another common yahoo format
-]
-
-for c in candidates:
-    if check_ticker(c):
-        break
+if __name__ == "__main__":
+    source = SystemConfig().valuation.jgb_source
+    raise SystemExit(0 if check_jgb_source(source) else 1)

@@ -11,4 +11,13 @@ def test_pages_report_uses_point_in_time_valuation_and_evidence_state():
     assert "VALUATION EVIDENCE UNAVAILABLE" in source
     assert "No stale yield is substituted" in source
     assert "Point-in-time fair PER" in source
+    assert 'data-report-status="{report_status}"' in source
+    assert "REPORT_STATUS=" in source
     assert "Current Price" not in source
+
+
+def test_pages_workflow_checks_report_health_marker():
+    workflow = Path(".github/workflows/analysis.yml").read_text(encoding="utf-8")
+
+    assert "Require healthy generated report" in workflow
+    assert '<body data-report-status="success">' in workflow

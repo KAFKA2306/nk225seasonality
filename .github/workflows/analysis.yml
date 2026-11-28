@@ -39,6 +39,9 @@ jobs:
         run: |
           mkdir -p docs
           uv run python scripts/generate_report.py
+
+      - name: Require healthy generated report
+        run: grep -q '<body data-report-status="success">' docs/index.html
       
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

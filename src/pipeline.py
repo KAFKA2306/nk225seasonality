@@ -89,11 +89,11 @@ class AnalysisPipeline:
 
         try:
             jgb_history = fetch_jgb_yield_history(
-                valuation_config.jgb_ticker,
+                valuation_config.jgb_source,
                 raw_data.index.min(),
                 raw_data.index.max(),
             )
-            current_jgb_yield = fetch_current_jgb_yield(valuation_config.jgb_ticker)
+            current_jgb_yield = fetch_current_jgb_yield(valuation_config.jgb_source)
             raw_data = apply_point_in_time_valuation(
                 raw_data,
                 jgb_history,
@@ -103,7 +103,7 @@ class AnalysisPipeline:
             )
             pipeline_results["metadata"]["valuation_evidence"] = {
                 "method": "historical_point_in_time_jgb_asof",
-                "jgb_ticker": valuation_config.jgb_ticker,
+                "jgb_source": valuation_config.jgb_source,
                 "risk_premium": valuation_config.risk_premium,
                 "yield_observation_count": len(jgb_history),
                 "first_yield_observation": jgb_history.index.min(),
@@ -124,7 +124,7 @@ class AnalysisPipeline:
             raw_data["current_rate_valuation_status"] = "Unavailable"
             pipeline_results["metadata"]["valuation_evidence"] = {
                 "method": "unavailable_missing_jgb_evidence",
-                "jgb_ticker": valuation_config.jgb_ticker,
+                "jgb_source": valuation_config.jgb_source,
                 "risk_premium": valuation_config.risk_premium,
                 "error": str(exc),
                 "yield_observation_count": 0,
@@ -162,11 +162,7 @@ class AnalysisPipeline:
             "quarterly_results": quarter_results,
             "rolling_analysis": rolling_results,
             "mechanism_analysis": mechanism_results,
-            "significant_months": [
-                month
-                for month, result in seasonality_results.items()
-                if result.is_significant
-            ],
+            "significant_months": [month for month, result in seasonality_results.items() if result.is_significant],
         }
 
         if save_results:
@@ -184,11 +180,7 @@ class AnalysisPipeline:
             )
             self.seasonality_viz.create_seasonal_time_series(
                 data,
-                highlight_months=[
-                    month
-                    for month, result in seasonality_results.items()
-                    if result.is_significant
-                ],
+                highlight_months=[month for month, result in seasonality_results.items() if result.is_significant],
                 save_path="seasonality/timeseries_seasonality.png",
             )
             self.seasonality_viz.create_monthly_distribution_boxplot(
@@ -218,11 +210,7 @@ class AnalysisPipeline:
             }
 
         pipeline_results["summary"] = {
-            "key_findings": {
-                "significant_months": pipeline_results["analysis_phase"][
-                    "significant_months"
-                ]
-            }
+            "key_findings": {"significant_months": pipeline_results["analysis_phase"]["significant_months"]}
         }
         pipeline_results["success"] = True
         return pipeline_results

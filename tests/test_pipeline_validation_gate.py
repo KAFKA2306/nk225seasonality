@@ -11,7 +11,7 @@ from src.pipeline import AnalysisPipeline
 class _Config:
     analysis = SimpleNamespace(significance_level=0.05)
     valuation = SimpleNamespace(
-        jgb_ticker="TEST-JGB",
+        jgb_source="mof_official_jgbcm_10y",
         risk_premium=0.03,
         get_eps_for_date=lambda _date: 2_000.0,
     )
